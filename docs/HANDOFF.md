@@ -68,6 +68,16 @@ All three contestants used `subq-savant-1.4`. SubQ does not allow thinking to be
 
 One run with one sample per cell: these are game outcomes, not a benchmark measurement. Four of 18 jobs timed out at 25 s with `high` effort; to make high-effort answers fit the 20–30 s windows, either lower `REASONING_EFFORT` (changes the condition) or accept "Délai dépassé" as the honest result. Tokens of the timed-out calls are not reported by the provider and are not counted.
 
+### Live games with presets, 2026-12-18 (one run each, measured)
+
+| Run | Standard LLM | Reasoning LLM + Agent | AI answers in time |
+|---|---|---|---|
+| `main` (Groq `qwen/qwen3.8-27b`, reasoning off; SubQ `subq-savant-1.4`), model timeout 25 s | ~1 s per answer, correct on q4 only | SubQ, correct on q1, q3b, q3c | 14/18 (4 timeouts on q2, q4) |
+| `groq` (Groq for all; Reasoning/Agent `openai/gpt-oss-120b`, medium) | same | 3–9 s, correct when answered | 12/18 (5 × HTTP 429 free-tier token limit, 1 × HTTP 400) |
+| `main`, model timeout 40 s | same | correct on q1, q2, q3b, q3c; q3a flagged insufficient | 16/18 (q4 reasoning late at 30.5 s; q4 agent cancelled when the test advanced) |
+
+`main` with `MODEL_TIMEOUT_SECONDS=40` is the configured default. Public access verified through a Cloudflare quick tunnel: readiness `publicUrlOk: true`, player page, Socket.IO handshake, foreign-origin login refused (403).
+
 ## Not run here (cannot be claimed)
 
 - **Docker**: there is no Docker daemon here, and a rootless Podman build attempt was blocked by this environment's permission policy. The `Dockerfile` and `docker-compose.yml` have not been built or started. Its steps were replayed without a container on the filtered build context (row above), with SQLite and PostgreSQL. The CI `docker` job builds the image and health-checks it once the repository is pushed.

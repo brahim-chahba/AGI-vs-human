@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useEffect, useRef } from "react";
 import type { ScreenView } from "../lib/types";
 import { sfx } from "../lib/sound";
@@ -30,27 +30,24 @@ export function Stage({ view, progress, agentReplay }: { view: ScreenView & { pr
         </div>
       </header>
       <main className="relative min-h-0 flex-1">
-        {/* Crossfade (both layers are absolutely positioned). Not mode="wait": the next screen must never
-            depend on the previous one's exit animation finishing, or the projector can stay on a stale screen. */}
-        <AnimatePresence initial={false}>
-          <motion.div
-            key={`${view.state}-${q?.key ?? ""}`}
-            className="absolute inset-0"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.28, ease: "easeOut" }}
-          >
-            {view.state === "LOBBY" && <Lobby view={view} />}
-            {view.state === "QUESTION_INTRO" && q && <Intro q={q} />}
-            {(view.state === "QUESTION_OPEN" || view.state === "QUESTION_CLOSED") && q && <QuestionScreen view={view} q={q} progress={prog} />}
-            {view.state === "RESULTS" && view.results && <ResultsScreen view={view} res={view.results} agentReplay={agentReplay} />}
-            {view.state === "LEADERBOARD" && view.leaderboard && <Leaderboard board={view.leaderboard} last={q?.key === "q4"} />}
-            {(view.state === "PODIUM" || view.state === "ENDED") && view.leaderboard && (
-              <Podium board={view.leaderboard} step={view.podium?.step ?? 4} ended={view.state === "ENDED"} discussion={view.discussion} source={view.aiModeLabel} />
-            )}
-          </motion.div>
-        </AnimatePresence>
+        {/* No exit animation: the old screen unmounts at once and the new one fades in. An exit that
+            never finishes (throttled frames on a projector PC) must not leave a stale screen behind. */}
+        <motion.div
+          key={`${view.state}-${q?.key ?? ""}`}
+          className="absolute inset-0"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: "easeOut" }}
+        >
+          {view.state === "LOBBY" && <Lobby view={view} />}
+          {view.state === "QUESTION_INTRO" && q && <Intro q={q} />}
+          {(view.state === "QUESTION_OPEN" || view.state === "QUESTION_CLOSED") && q && <QuestionScreen view={view} q={q} progress={prog} />}
+          {view.state === "RESULTS" && view.results && <ResultsScreen view={view} res={view.results} agentReplay={agentReplay} />}
+          {view.state === "LEADERBOARD" && view.leaderboard && <Leaderboard board={view.leaderboard} last={q?.key === "q4"} />}
+          {(view.state === "PODIUM" || view.state === "ENDED") && view.leaderboard && (
+            <Podium board={view.leaderboard} step={view.podium?.step ?? 4} ended={view.state === "ENDED"} discussion={view.discussion} source={view.aiModeLabel} />
+          )}
+        </motion.div>
       </main>
     </div>
   );

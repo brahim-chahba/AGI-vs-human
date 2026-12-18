@@ -7,6 +7,7 @@ an uncertainty response.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from typing import Any
@@ -81,6 +82,11 @@ class Run:
         seq = len(self.out.calls) + 1
         try:
             res = await self.p.send(conv, tools, min(self.model_timeout, remaining))
+        except asyncio.CancelledError:
+            # Cancelled mid-request (presenter moved on): the request was sent and may be billed.
+            if self.budget is not None and self.p.source_mode == "live":
+                self.budget.commit(self.p.model, None)
+            raise
         except ProviderError as e:
             if self.budget is not None and self.p.source_mode == "live":
                 self.budget.commit(self.p.model, None)
