@@ -17,6 +17,18 @@ import httpx
 from ..base import ChatResult, Conversation, ProviderError, ToolCall, ToolSpec
 
 
+def _error_detail(resp: httpx.Response) -> str:
+    """The provider's own error code and message, shortened (e.g. Groq's tool_use_failed), for the host log."""
+    try:
+        err = resp.json().get("error")
+    except (ValueError, AttributeError):
+        return ""
+    if not isinstance(err, dict):
+        return ""
+    text = " ".join(str(x) for x in (err.get("code") or err.get("type"), err.get("message")) if x)
+    return f" : {text[:160]}" if text else ""
+
+
 class OpenAICompatProvider:
     provider_name = "openai_compat"
     source_mode = "live"
@@ -109,7 +121,9 @@ class OpenAICompatProvider:
         if resp.status_code == 429:
             raise ProviderError("rate_limit", "provider rate limit (429)", 429)
         if resp.status_code >= 400:
-            raise ProviderError("http", f"provider HTTP {resp.status_code}", resp.status_code)
+            raise ProviderError(
+                "http", f"provider HTTP {resp.status_code}{_error_detail(resp)}", resp.status_code
+            )
         try:
             data = resp.json()
             choice = data["choices"][0]

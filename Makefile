@@ -13,7 +13,7 @@ HOST  ?= 127.0.0.1
 PORT  ?= 4200
 PACK  ?= rehearsal-v1
 
-.PHONY: help setup host-password dev start build test lint typecheck test-backend test-frontend e2e image-smoke load \
+.PHONY: help setup host-password dev start build test lint typecheck test-backend test-frontend e2e image-smoke ai-preset load \
         rehearsal benchmark-plan benchmark-dry-run benchmark-live benchmark-resume benchmark-cancel export \
         record-replay check migrate cleanup docker-up docker-down clean
 
@@ -106,6 +106,9 @@ cleanup: ## Supprime les parties plus anciennes que DATA_RETENTION_HOURS
 
 image-smoke: ## Rejoue les étapes du Dockerfile sans Docker (contexte .dockerignore, --no-dev, code en lecture seule)
 	./scripts/image-smoke.sh
+
+ai-preset: ## Choisit les fournisseurs IA : PRESET=main (Groq + SubQ), groq (secours) ou subq
+	cd backend && uv run python -m app.cli ai-preset $(PRESET)
 
 docker-up: ## Application + PostgreSQL (docker compose)
 	docker compose up --build -d

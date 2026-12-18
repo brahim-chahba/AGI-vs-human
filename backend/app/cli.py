@@ -50,6 +50,75 @@ def init_env() -> int:
     return 0
 
 
+GROQ = "https://api.groq.com/openai/v1"
+SUBQ = "https://api.subq.ai/v1"
+_STANDARD = {
+    "groq": {
+        "STANDARD_BASE_URL": GROQ,
+        "STANDARD_MODEL": "qwen/qwen3.8-27b",
+        "STANDARD_TEMPERATURE": "0",
+        "STANDARD_REASONING_EFFORT": "none",
+        "STANDARD_MAX_OUTPUT_TOKENS": "1024",
+    },
+    "subq": {
+        "STANDARD_BASE_URL": SUBQ,
+        "STANDARD_MODEL": "subq-savant-1.4",
+        "STANDARD_TEMPERATURE": "",
+        "STANDARD_REASONING_EFFORT": "",
+        "STANDARD_MAX_OUTPUT_TOKENS": "4096",
+    },
+}
+_REASONING = {
+    "groq": {
+        "REASONING_BASE_URL": GROQ,
+        "REASONING_MODEL": "openai/gpt-oss-120b",
+        "REASONING_EFFORT": "medium",
+        "REASONING_MAX_OUTPUT_TOKENS": "8000",
+    },
+    "subq": {
+        "REASONING_BASE_URL": SUBQ,
+        "REASONING_MODEL": "subq-savant-1.4",
+        "REASONING_EFFORT": "",
+        "REASONING_MAX_OUTPUT_TOKENS": "16000",
+    },
+}
+# The presenter switches presets explicitly before class; nothing switches models during a game.
+AI_PRESETS = {"main": ("groq", "subq"), "groq": ("groq", "groq"), "subq": ("subq", "subq")}
+
+
+def apply_ai_preset(name: str, env: Path = ENV_FILE) -> int:
+    """Point the two provider blocks at Groq and/or SubQ, using GROQ_API_KEY / SUBQ_API_KEY from .env."""
+    if name not in AI_PRESETS:
+        print(f"Préréglage inconnu : {name} (choix : {', '.join(AI_PRESETS)})", file=sys.stderr)
+        return 2
+    values = {}
+    for line in env.read_text(encoding="utf-8").splitlines() if env.exists() else []:
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            values[k.strip()] = v.strip().strip("'\"")
+    std, rsn = AI_PRESETS[name]
+    keys = {"groq": values.get("GROQ_API_KEY", ""), "subq": values.get("SUBQ_API_KEY", "")}
+    missing = sorted({p.upper() + "_API_KEY" for p in (std, rsn) if not keys[p]})
+    if missing:
+        print(f"Clé manquante dans {env} : {', '.join(missing)}", file=sys.stderr)
+        return 2
+    updates = {
+        "STANDARD_PROVIDER": "openai_compat",
+        "STANDARD_API_KEY": keys[std],
+        **_STANDARD[std],
+        "REASONING_PROVIDER": "openai_compat",
+        "REASONING_API_KEY": keys[rsn],
+        **_REASONING[rsn],
+    }
+    for k, v in updates.items():
+        set_env_value(env, k, v)
+    print(
+        f"Préréglage IA « {name} » : Standard = {_STANDARD[std]['STANDARD_MODEL']}, "
+        f"Reasoning/Agent = {_REASONING[rsn]['REASONING_MODEL']}. Redémarrez le serveur, puis « Revérifier »."
+    )
+    return 0
+
+
 async def amain(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="python -m app.cli")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -62,6 +131,8 @@ async def amain(argv: list[str]) -> int:
     sub.add_parser("cleanup")
     sub.add_parser("migrate")
     sub.add_parser("check")
+    pr = sub.add_parser("ai-preset")
+    pr.add_argument("name", choices=sorted(AI_PRESETS))
     a = ap.parse_args(argv)
 
     if a.cmd == "hash-password":
@@ -77,6 +148,8 @@ async def amain(argv: list[str]) -> int:
         return 0
     if a.cmd == "init-env":
         return init_env()
+    if a.cmd == "ai-preset":
+        return apply_ai_preset(a.name)
     if a.cmd == "set-host-password":
         pw = getpass.getpass("Nouveau mot de passe présentateur (10 caractères min.) : ")
         if len(pw) < 10 or pw != getpass.getpass("Confirmez : "):

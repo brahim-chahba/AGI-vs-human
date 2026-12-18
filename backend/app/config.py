@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     standard_api_key: str = ""
     standard_model: str = ""
     standard_temperature: float | None = 0.0
+    standard_reasoning_effort: str = ""  # e.g. "none" to switch thinking off where the provider allows it
     reasoning_provider: str = "openai_compat"
     reasoning_base_url: str = ""
     reasoning_api_key: str = ""

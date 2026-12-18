@@ -24,7 +24,7 @@ def provider_config(s: Settings, system: str) -> dict[str, Any]:
         "base_url": getattr(s, f"{b}_base_url"),
         "api_key": getattr(s, f"{b}_api_key"),
         "model": getattr(s, f"{b}_model"),
-        "effort": s.reasoning_effort if b == "reasoning" else "",
+        "effort": s.reasoning_effort if b == "reasoning" else s.standard_reasoning_effort,
         "thinking": b == "reasoning",
         "temperature": s.standard_temperature if b == "standard" else None,
         "max_output_tokens": s.reasoning_max_output_tokens

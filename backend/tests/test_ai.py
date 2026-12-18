@@ -82,6 +82,8 @@ async def test_partial_output(fake_provider):
 async def test_provider_errors(fake_provider, model):
     out = await run(fake_provider, model, "q1")
     assert out.status == "provider_error" and out.choice is None
+    if model == "fake-500":
+        assert out.error == "provider HTTP 500 : boom"  # the provider's own message, for the host log
 
 
 async def test_timeout(fake_provider, monkeypatch):
