@@ -1,0 +1,115 @@
+# No job calls a paid provider: AI tests use the local fake OpenAI-compatible server; e2e runs in simulation.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AI_MODE: simulation
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run ruff check app tests ../tools && uv run ruff format --check app tests ../tools
+        working-directory: backend
+      - run: uv run mypy app
+        working-directory: backend
+      - run: uv run pytest -q
+        working-directory: backend
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      pg:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: bt
+          POSTGRES_USER: bt
+          POSTGRES_PASSWORD: bt
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bt" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://bt:bt@127.0.0.1:5432/bt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - run: uv sync --frozen
+        working-directory: backend
+      - name: Alembic migrations + game flow on PostgreSQL
+        run: uv run pytest -q tests/test_postgres.py
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx tsc -b && npx vitest run && npm run build
+        working-directory: frontend
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: ./scripts/e2e.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: frontend/test-results
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t beyond-training:ci .
+      - name: Container starts and reports healthy (SQLite, simulation)
+        run: |
+          docker run -d --name bt -p 4200:4200 \
+            -e SESSION_SECRET=ci-secret-ci-secret-ci-secret-ci-secret \
+            -e HOST_PASSWORD_HASH='$argon2id$v=19$m=65536,t=3,p=4$Y2ktc2FsdC1jaQ$Q0lQTEFDRUhPTERFUkhBU0hDSVBMQUNFSE9MREU' \
+            -e DATABASE_URL=sqlite+aiosqlite:////app/data/ci.db -e PUBLIC_BASE_URL=https://ci.example.org \
+            beyond-training:ci
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4200/api/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:4200/api/health
+          curl -sf http://127.0.0.1:4200/ | grep -q '<div id="root">'
+          docker logs bt
